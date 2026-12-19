@@ -99,15 +99,41 @@ GitHub Actions では以下を自動実行します。
 
 - Windows Release ビルド
 - windeployqt による Windows 配布 zip 作成
-- Linux Release ビルド確認
+- Linux AppImage ビルド (x86_64 / ARM64)
+- WebAssembly (wasm_singlethread) ビルドおよび GitHub Pages へのデプロイ
 
 workflow ファイル:
 
     .github\workflows\build.yml
+    .github\workflows\pages.yml
 
-main ブランチへの push、pull request、v で始まるタグ、または手動実行で動作します。
-Windows の成果物は Actions の artifact として xgps-qt-windows.zip が保存されます。
-Linux はまずビルド確認と実行ファイル artifact の作成まで対応しています。
+build.yml は main ブランチへの push、pull request、v で始まるタグ、または手動実行で動作します。
+pages.yml は main ブランチへの push または手動実行で WebAssembly 版をビルドし、GitHub Pages へデプロイします。
+GitHub リポジトリの Settings -> Pages -> Build and deployment -> Source を
+"GitHub Actions" に設定しておくと自動公開されます。
+
+
+WebAssembly / WebSocket / Demo モード
+-------------------------------------
+
+WebAssembly 版はブラウザ上で動作します。
+
+- 起動時は自動で Demo モードが開始され、シミュレートされた gpsd の
+  TPV / SKY JSON ストリームで Sky view・衛星一覧・TPV・Raw JSON を確認できます。
+- 上部の Demo / Stop Demo ボタンで、デスクトップ版・WebAssembly 版のどちらでも
+  デモ再生を切り替えられます。
+- ブラウザからは生 TCP 接続ができないため、WebAssembly 版で実機の gpsd へ接続する
+  場合は WebSocket プロキシ（例: websockify）を併用し、Host に ws:// または wss://
+  URL を指定してください。
+
+ローカル gpsd (TCP 2947) を WebSocket に中継する例:
+
+    websockify 2947 localhost:2947
+
+GitHub Pages (HTTPS) から外部サーバーへ接続する場合は wss:// (TLS) が必要です。
+ws://localhost:... は多くのモダンブラウザでローカル接続として許可されます。
+デスクトップ版でも、Host に ws:// または wss:// で始まる URL を入力すると
+WebSocket 接続を利用できます（Qt WebSockets モジュールが有効なビルド時）。
 
 
 配布時の注意

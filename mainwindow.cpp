@@ -65,6 +65,8 @@ MainWindow::MainWindow(QWidget *parent)
                                                    : QStringLiteral("Connect"),
                                          connected ? QStringLiteral("#b00020") : QString());
             });
+    connect(m_gpsdClient, &QGpsdClient::demoStateChanged,
+            this, &MainWindow::setDemoButtonState);
     connect(m_gpsdClient, &QGpsdClient::statusMessage,
             this, [this](const QString &message) {
                 if (message.startsWith(QStringLiteral("Connecting"))
@@ -89,7 +91,11 @@ MainWindow::MainWindow(QWidget *parent)
     connect(&m_reconnectTimer, &QTimer::timeout,
             this, &MainWindow::reconnectGpsd);
 
+#ifdef Q_OS_WASM
+    m_gpsdClient->startDemo();
+#else
     reconnectGpsd();
+#endif
 }
 
 MainWindow::~MainWindow()
@@ -102,6 +108,10 @@ void MainWindow::connectControls()
 {
     connect(ui->connectButton, &QPushButton::clicked,
             this, &MainWindow::toggleGpsdConnection);
+    connect(ui->demoButton, &QPushButton::clicked,
+            this, &MainWindow::toggleDemoMode);
+    connect(ui->hostEdit, &QLineEdit::textChanged,
+            this, &MainWindow::updatePortFieldState);
 
     connect(ui->graphicsView, &QGpsSkyView::rotationChanged,
             this, [this]() {
@@ -196,6 +206,10 @@ void MainWindow::connectControls()
 
 void MainWindow::toggleGpsdConnection()
 {
+    if (m_gpsdClient->isDemoRunning()) {
+        m_gpsdClient->stopDemo();
+    }
+
     if (m_reconnectTimer.isActive()) {
         disconnectGpsd();
     } else if (m_gpsdClient->isConnected() || m_gpsdClient->isConnecting()) {
@@ -209,12 +223,35 @@ void MainWindow::toggleGpsdConnection()
     }
 }
 
+void MainWindow::toggleDemoMode()
+{
+    if (m_gpsdClient->isDemoRunning()) {
+        m_gpsdClient->stopDemo();
+        return;
+    }
+
+    m_manualDisconnect = true;
+    m_reconnectAttempts = 0;
+    m_reconnectTimer.stop();
+    if (m_gpsdClient->isConnected() || m_gpsdClient->isConnecting()) {
+        m_gpsdClient->disconnectFromServer();
+    }
+    setConnectionButtonState(QStringLiteral("Connect"));
+    m_gpsdClient->startDemo();
+}
+
 void MainWindow::loadSettings()
 {
     QSettings settings(QStringLiteral("GPS_SKY_VIEW"), QStringLiteral("GPS_SKY_VIEW"));
 
-    ui->hostEdit->setText(settings.value(QStringLiteral("gpsd/host"), QStringLiteral("localhost")).toString());
+#ifdef Q_OS_WASM
+    const QString defaultHost = QStringLiteral("ws://localhost:2947");
+#else
+    const QString defaultHost = QStringLiteral("localhost");
+#endif
+    ui->hostEdit->setText(settings.value(QStringLiteral("gpsd/host"), defaultHost).toString());
     ui->portSpinBox->setValue(settings.value(QStringLiteral("gpsd/port"), 2947).toInt());
+    updatePortFieldState();
     ui->graphicsView->setRotation(settings.value(QStringLiteral("view/rotation"), 0.0).toDouble());
     ui->gridStepComboBox->setCurrentIndex(settings.value(QStringLiteral("view/gridStep"), 30).toInt() == 45 ? 1 : 0);
     ui->projectionComboBox->setCurrentIndex(settings.value(QStringLiteral("view/projection"), 0).toInt());
@@ -244,24 +281,38 @@ void MainWindow::saveSettings() const
 
 void MainWindow::resetSettings()
 {
-    const QMessageBox::StandardButton answer = QMessageBox::question(
-        this,
+    auto *box = new QMessageBox(
+        QMessageBox::Question,
         QStringLiteral("Reset Settings"),
-        QStringLiteral("Reset saved settings to defaults?"));
+        QStringLiteral("Reset saved settings to defaults?"),
+        QMessageBox::Yes | QMessageBox::No,
+        this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    connect(box, &QMessageBox::finished, this, [this](int result) {
+        if (result == QMessageBox::Yes) {
+            performResetSettings();
+        }
+    });
+    box->open();
+}
 
-    if (answer != QMessageBox::Yes) {
-        return;
-    }
-
+void MainWindow::performResetSettings()
+{
     m_manualDisconnect = true;
     m_reconnectTimer.stop();
+    m_gpsdClient->stopDemo();
     m_gpsdClient->disconnectFromServer();
 
     QSettings settings(QStringLiteral("GPS_SKY_VIEW"), QStringLiteral("GPS_SKY_VIEW"));
     settings.clear();
 
+#ifdef Q_OS_WASM
+    ui->hostEdit->setText(QStringLiteral("ws://localhost:2947"));
+#else
     ui->hostEdit->setText(QStringLiteral("localhost"));
+#endif
     ui->portSpinBox->setValue(2947);
+    updatePortFieldState();
     ui->gridStepComboBox->setCurrentIndex(0);
     ui->projectionComboBox->setCurrentIndex(0);
     ui->speedUnitComboBox->setCurrentIndex(0);
@@ -332,6 +383,25 @@ void MainWindow::setConnectionButtonState(const QString &text, const QString &co
     }
 
     ui->connectButton->setStyleSheet(QStringLiteral("QPushButton { color: %1; font-weight: 600; }").arg(color));
+}
+
+void MainWindow::setDemoButtonState(bool running)
+{
+    if (running) {
+        ui->demoButton->setText(QStringLiteral("Stop Demo"));
+        ui->demoButton->setStyleSheet(QStringLiteral("QPushButton { color: #0f7b0f; font-weight: 600; }"));
+        return;
+    }
+
+    ui->demoButton->setText(QStringLiteral("Demo"));
+    ui->demoButton->setStyleSheet(QStringLiteral("QPushButton { color: palette(button-text); font-weight: 400; }"));
+}
+
+void MainWindow::updatePortFieldState()
+{
+    const bool isUrl = QGpsdClient::isWebSocketAddress(ui->hostEdit->text());
+    ui->portLabel->setEnabled(!isUrl);
+    ui->portSpinBox->setEnabled(!isUrl);
 }
 
 void MainWindow::appendRawJson(const QString &line)
@@ -413,9 +483,16 @@ void MainWindow::configureControlBar()
     ui->controlLayout->setSpacing(6);
     ui->hostEdit->setMinimumWidth(190);
     ui->hostEdit->setMaximumWidth(260);
+#ifdef Q_OS_WASM
+    ui->hostEdit->setPlaceholderText(QStringLiteral("ws://localhost:2947 or wss://host/path"));
+#else
+    ui->hostEdit->setPlaceholderText(QStringLiteral("localhost or ws://host:port"));
+#endif
     ui->portSpinBox->setMaximumWidth(74);
     ui->connectButton->setFlat(true);
+    ui->demoButton->setFlat(true);
     ui->resetSettingsButton->setFlat(true);
+    setDemoButtonState(false);
     ui->centralwidget->setStyleSheet(QStringLiteral(
         "QWidget#centralwidget { background: palette(window); }"
         "QLineEdit, QSpinBox, QComboBox { min-height: 22px; }"

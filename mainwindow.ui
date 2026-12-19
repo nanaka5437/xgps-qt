@@ -68,6 +68,13 @@
        </widget>
       </item>
       <item>
+       <widget class="QPushButton" name="demoButton">
+        <property name="text">
+         <string>Demo</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QLabel" name="gridStepLabel">
         <property name="text">
          <string>Grid</string>

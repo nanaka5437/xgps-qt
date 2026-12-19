@@ -119,24 +119,24 @@ void QGpsSkyView::resetView()
 
 void QGpsSkyView::contextMenuEvent(QContextMenuEvent *event)
 {
-    QMenu menu(this);
-    QAction *showPrnAction = menu.addAction(QStringLiteral("Show PRN labels"));
+    QMenu *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+
+    QAction *showPrnAction = menu->addAction(QStringLiteral("Show PRN labels"));
     showPrnAction->setCheckable(true);
     showPrnAction->setChecked(m_marker_labels_visible);
-    QAction *showLegendAction = menu.addAction(QStringLiteral("Show Legend"));
+    connect(showPrnAction, &QAction::triggered, this, &QGpsSkyView::setMarkerLabelsVisible);
+
+    QAction *showLegendAction = menu->addAction(QStringLiteral("Show Legend"));
     showLegendAction->setCheckable(true);
     showLegendAction->setChecked(m_legend_visible);
-    menu.addSeparator();
-    QAction *resetViewAction = menu.addAction(QStringLiteral("Reset View"));
+    connect(showLegendAction, &QAction::triggered, this, &QGpsSkyView::setLegendVisible);
 
-    QAction *selectedAction = menu.exec(event->globalPos());
-    if (selectedAction == showPrnAction) {
-        setMarkerLabelsVisible(showPrnAction->isChecked());
-    } else if (selectedAction == showLegendAction) {
-        setLegendVisible(showLegendAction->isChecked());
-    } else if (selectedAction == resetViewAction) {
-        resetView();
-    }
+    menu->addSeparator();
+    QAction *resetViewAction = menu->addAction(QStringLiteral("Reset View"));
+    connect(resetViewAction, &QAction::triggered, this, &QGpsSkyView::resetView);
+
+    menu->popup(event->globalPos());
 }
 
 void QGpsSkyView::mousePressEvent(QMouseEvent *event)

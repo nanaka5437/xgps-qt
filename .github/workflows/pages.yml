@@ -1,0 +1,103 @@
+name: Deploy WebAssembly to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build WebAssembly
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: "3.1.70"
+
+      - name: Install Qt Host Tools
+        id: install-qt-host
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.9.2"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: ${{ github.workspace }}/Qt
+          set-env: "false"
+
+      - name: Install Qt WebAssembly
+        id: install-qt-wasm
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.9.2"
+          host: all_os
+          target: wasm
+          arch: wasm_singlethread
+          modules: qtwebsockets
+          dir: ${{ github.workspace }}/Qt
+          set-env: "false"
+
+      - name: Configure
+        run: |
+          QT_HOST_DIR="$(find "${{ github.workspace }}/Qt/6.9.2" -maxdepth 1 -type d -name 'gcc*' | head -n 1)"
+          QT_WASM_DIR="${{ github.workspace }}/Qt/6.9.2/wasm_singlethread"
+          chmod +x "${QT_WASM_DIR}/bin/qt-cmake"
+          "${QT_WASM_DIR}/bin/qt-cmake" -S . -B build/wasm-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="${QT_HOST_DIR}" \
+            -DQT_CHAINLOAD_TOOLCHAIN_FILE="${EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+
+      - name: Build
+        run: cmake --build build/wasm-release --parallel
+
+      - name: Prepare GitHub Pages artifact
+        run: |
+          mkdir -p dist/pages
+          cp build/wasm-release/xgps-qt.html dist/pages/index.html
+          cp build/wasm-release/xgps-qt.js dist/pages/
+          cp build/wasm-release/xgps-qt.wasm dist/pages/
+          cp build/wasm-release/qtloader.js dist/pages/
+          if [ -f build/wasm-release/qtlogo.svg ]; then
+            cp build/wasm-release/qtlogo.svg dist/pages/
+          fi
+          touch dist/pages/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -14,6 +14,15 @@ include_directories(${PROJECT_SOURCE_DIR})
 
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+if(EMSCRIPTEN)
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS WebSockets)
+    set(XGPS_HAS_WEBSOCKETS TRUE)
+else()
+    find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS WebSockets)
+    if(Qt${QT_VERSION_MAJOR}WebSockets_FOUND)
+        set(XGPS_HAS_WEBSOCKETS TRUE)
+    endif()
+endif()
 
 set(PROJECT_SOURCES
         main.cpp
@@ -56,6 +65,11 @@ target_link_libraries(xgps_qt PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
 )
+
+if(XGPS_HAS_WEBSOCKETS)
+    target_link_libraries(xgps_qt PRIVATE Qt${QT_VERSION_MAJOR}::WebSockets)
+    target_compile_definitions(xgps_qt PRIVATE XGPS_HAS_WEBSOCKETS=1)
+endif()
 
 if(WIN32)
     target_sources(xgps_qt PRIVATE app-icon.rc)

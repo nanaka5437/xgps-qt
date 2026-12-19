@@ -44,11 +44,15 @@ private:
     void loadSettings();
     void saveSettings() const;
     void resetSettings();
+    void performResetSettings();
     void toggleGpsdConnection();
+    void toggleDemoMode();
     void reconnectGpsd();
     void disconnectGpsd();
     void scheduleReconnect();
     void setConnectionButtonState(const QString &text, const QString &color = QString());
+    void setDemoButtonState(bool running);
+    void updatePortFieldState();
     void appendRawJson(const QString &line);
     void updateSatelliteTable(const QList<QGpsSatItem::Data> &satellites);
     void updateTpvDisplay(const QGpsTpvData &tpv);

@@ -24,6 +24,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
+          modules: qtwebsockets
 
       - name: Configure
         shell: pwsh
@@ -74,6 +75,7 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
+          modules: qtwebsockets
 
       - name: Configure
         run: cmake -S . -B build/linux-release -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -134,7 +136,8 @@ jobs:
             libgl1-mesa-dev \
             libxkbcommon-dev \
             imagemagick \
-            qt6-base-dev
+            qt6-base-dev \
+            libqt6websockets6-dev
 
       - name: Configure
         run: cmake -S . -B build/linux-release -G Ninja -DCMAKE_BUILD_TYPE=Release
