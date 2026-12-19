@@ -41,7 +41,6 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          dir: ${{ github.workspace }}/Qt
           set-env: "false"
 
       - name: Install Qt WebAssembly
@@ -53,13 +52,12 @@ jobs:
           target: wasm
           arch: wasm_singlethread
           modules: qtwebsockets
-          dir: ${{ github.workspace }}/Qt
           set-env: "false"
 
       - name: Configure
         run: |
-          QT_HOST_DIR="$(find "${{ github.workspace }}/Qt/6.9.2" -maxdepth 1 -type d -name 'gcc*' | head -n 1)"
-          QT_WASM_DIR="${{ github.workspace }}/Qt/6.9.2/wasm_singlethread"
+          QT_HOST_DIR="${{ steps.install-qt-host.outputs.qt-root-dir }}"
+          QT_WASM_DIR="${{ steps.install-qt-wasm.outputs.qt-root-dir }}"
           chmod +x "${QT_WASM_DIR}/bin/qt-cmake"
           "${QT_WASM_DIR}/bin/qt-cmake" -S . -B build/wasm-release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
