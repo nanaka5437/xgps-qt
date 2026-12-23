@@ -97,6 +97,15 @@ install(TARGETS xgps_qt
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
+if(EMSCRIPTEN)
+    # Only PNG images are used, and QtGui reads those itself, so leave out the
+    # other image format, icon engine and TLS plugins (the browser handles wss://).
+    # Optimise the link for size.
+    qt_import_plugins(xgps_qt
+        EXCLUDE_BY_TYPE imageformats iconengines vectorimageformats tls)
+    target_link_options(xgps_qt PRIVATE -Oz)
+endif()
+
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(xgps_qt)
 endif()
